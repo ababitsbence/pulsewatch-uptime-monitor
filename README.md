@@ -22,7 +22,7 @@ PulseWatch lets a user register HTTP and TCP endpoints, checks them on a schedul
 - [x] Prometheus metrics and a provisioned Grafana dashboard in the Compose stack
 - [x] Image publishing (GHCR) and vulnerability scan
 - [x] Kubernetes manifests (Kustomize) and a one-command local `kind` setup
-- [ ] Kubernetes smoke test on `kind` in CI
+- [x] Kubernetes smoke test on `kind` in CI
 
 ## Screenshots
 
@@ -317,9 +317,10 @@ kind delete cluster --name pulsewatch
 - **The API runs a single replica**, updated with the `Recreate` strategy, because the scheduler keeps its state in memory and a second replica would run every check twice (see issue #20).
 - **The API waits for the database** in an init container. Without it, the API exits at startup when it cannot connect and Kubernetes has to restart it.
 - **Hardening:** every container runs as a non-root user with all capabilities dropped and no privilege escalation. The API and web containers also have a read-only root filesystem, with a temporary directory mounted on `/tmp`. All containers have resource requests and limits.
+- **Tested in CI:** the job **Kubernetes smoke test** runs `deploy/k8s/kind-up.sh` on a fresh kind cluster, then registers a user, logs in and creates a monitor through the web Service, waits for the first stored check result, checks that no container has restarted, and finally deletes the database pod to verify that the account survives (persistent volume).
 - **Probes:** the API uses the Spring Boot liveness and readiness endpoints (`/actuator/health/liveness` and `/actuator/health/readiness`), the database uses `pg_isready`, and the web app checks `/`.
-- **Not included yet:** Prometheus and Grafana in the cluster, an Ingress, and an automated test of these manifests in CI.
-
+- **Not included yet:** Prometheus and Grafana in the cluster and an Ingress.
+- **Image versions:** Dependabot does not update Kubernetes manifests, so the PostgreSQL version in `deploy/k8s/base` is kept in sync with `compose.yaml` by hand.
 ## Architecture
 
 ```mermaid
@@ -363,7 +364,7 @@ pulsewatch-uptime-monitor/
 - [x] Prometheus metrics and Grafana dashboard
 - [x] CI: image publishing (GHCR) and vulnerability scan
 - [x] Kubernetes manifests (Kustomize) and local kind setup
-- [ ] Kubernetes smoke test on kind in CI
+- [x] Kubernetes smoke test on kind in CI
 
 Further ideas are tracked as GitHub Issues.
 
