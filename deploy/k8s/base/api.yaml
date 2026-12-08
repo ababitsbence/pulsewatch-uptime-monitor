@@ -48,7 +48,7 @@ spec:
         # -U is required: this container runs as a user without a passwd entry, and without
         # an explicit user name pg_isready gives up with "no attempt" instead of connecting.
         - name: wait-for-db
-          image: postgres:17-alpine
+          image: postgres:19-alpine
           command:
             - sh
             - -c
