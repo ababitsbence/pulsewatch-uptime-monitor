@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse } from '../test/http'
@@ -31,6 +31,8 @@ describe('login and register', () => {
 
         expect(await screen.findByRole('heading', { name: 'Monitors' })).toBeInTheDocument()
         expect(sessionStorage.getItem(TOKEN_KEY)).toBe('tok')
+        // The monitors page loads its list in an effect, so wait for that request
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
         const [loginUrl, loginOptions] = fetchMock.mock.calls[0]
         expect(loginUrl).toBe('/api/auth/login')
         expect(JSON.parse(loginOptions.body)).toEqual({ email: 'me@example.com', password: 'supersecret' })
