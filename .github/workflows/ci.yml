@@ -31,6 +31,40 @@ jobs:
         working-directory: backend
         run: ./mvnw -B verify
 
+      - name: Coverage summary
+        if: always()
+        working-directory: backend
+        run: |
+          REPORT=target/site/jacoco/jacoco.csv
+          if [ ! -f "$REPORT" ]; then
+            echo "No coverage report was written"
+            exit 0
+          fi
+          {
+            echo "### Backend coverage (JaCoCo)"
+            echo
+            echo "| Metric | Covered | Total | Coverage |"
+            echo "|---|---|---|---|"
+            awk -F, '
+              function pct(c, m) { return (c + m) == 0 ? "n/a" : sprintf("%.1f%%", 100 * c / (c + m)) }
+              NR > 1 { im += $4; ic += $5; bm += $6; bc += $7; lm += $8; lc += $9; mm += $12; mc += $13 }
+              END {
+                printf "| Instructions | %d | %d | %s |\n", ic, ic + im, pct(ic, im)
+                printf "| Branches | %d | %d | %s |\n", bc, bc + bm, pct(bc, bm)
+                printf "| Lines | %d | %d | %s |\n", lc, lc + lm, pct(lc, lm)
+                printf "| Methods | %d | %d | %s |\n", mc, mc + mm, pct(mc, mm)
+              }' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/target/site/jacoco
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -369,5 +403,33 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          REPORT=coverage/coverage-summary.json
+          if [ ! -f "$REPORT" ]; then
+            echo "No coverage report was written"
+            exit 0
+          fi
+          {
+            echo "### Frontend coverage (Vitest)"
+            echo
+            echo "| Metric | Covered | Total | Coverage |"
+            echo "|---|---|---|---|"
+            jq -r '.total as $t | ["statements","branches","functions","lines"][]
+              | "| \(.) | \($t[.].covered) | \($t[.].total) | \($t[.].pct)% |"' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          retention-days: 14
+          if-no-files-found: ignore
+
       - run: npm run build
