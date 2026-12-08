@@ -220,6 +220,137 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  kubernetes-smoke:
+    name: Kubernetes smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installed from the official release with a pinned version and checksum, instead of a
+      # third-party action. To update: change the version and the checksum together
+      # (the checksum is published next to the binary as kind-linux-amd64.sha256sum).
+      - name: Install kind
+        run: |
+          set -euo pipefail
+          curl -fsSLo kind \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind" | sha256sum --check
+          sudo install -m 0755 kind /usr/local/bin/kind
+          kind version
+          kubectl version --client
+
+      # The same script that is used locally: creates the cluster, builds and loads the images,
+      # creates the Secret, applies the kind overlay and waits for the rollouts
+      - name: Deploy to a kind cluster
+        run: bash deploy/k8s/kind-up.sh
+
+      - name: Use the app through the web Service
+        run: |
+          set -euo pipefail
+
+          kubectl --context kind-pulsewatch -n pulsewatch port-forward svc/web 8080:8080 \
+            > /tmp/port-forward.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/ -o /tmp/index.html; then break; fi
+            if [ "$i" = "30" ]; then
+              cat /tmp/port-forward.log
+              echo "The web app is not reachable"
+              exit 1
+            fi
+            sleep 1
+          done
+          grep -q 'id="root"' /tmp/index.html
+
+          BASE=http://localhost:8080
+          JSON='Content-Type: application/json'
+          CREDS='{"email":"k8s@example.com","password":"supersecret"}'
+
+          test "$(curl -s -o /dev/null -w '%{http_code}' $BASE/api/monitors)" = "401"
+
+          curl -fsS -X POST $BASE/api/auth/register \
+            -H "$JSON" -d "$CREDS"
+
+          TOKEN=$(curl -fsS -X POST $BASE/api/auth/login \
+            -H "$JSON" -d "$CREDS" | jq -r .accessToken)
+
+          curl -fsS $BASE/api/users/me \
+            -H "Authorization: Bearer $TOKEN"
+
+          test "$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST $BASE/api/monitors \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "$JSON" \
+            -d '{"name":"ssrf","target":"http://169.254.169.254/","type":"HTTP","intervalSeconds":30,"timeoutSeconds":10}')" = "400"
+
+          ID=$(curl -fsS -X POST $BASE/api/monitors \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "$JSON" \
+            -d '{"name":"k8s","target":"https://example.com","type":"HTTP","intervalSeconds":30,"timeoutSeconds":10}' \
+            | jq -r .id)
+          test "$ID" != "null"
+
+          # The scheduler runs inside the cluster and stores a check result (UP or DOWN)
+          for i in $(seq 1 30); do
+            COUNT=$(curl -fsS "$BASE/api/monitors/$ID/results" \
+              -H "Authorization: Bearer $TOKEN" | jq length)
+            if [ "$COUNT" -ge 1 ]; then echo "Check result stored"; break; fi
+            if [ "$i" = "30" ]; then echo "No check result after 60 seconds"; exit 1; fi
+            sleep 2
+          done
+
+      - name: No container has restarted
+        run: |
+          kubectl --context kind-pulsewatch -n pulsewatch get pods
+          kubectl --context kind-pulsewatch -n pulsewatch get pods -o json \
+            | jq -e '[.items[].status.containerStatuses[].restartCount] | all(. == 0)'
+
+      - name: Data survives a database restart
+        run: |
+          set -euo pipefail
+          K="kubectl --context kind-pulsewatch -n pulsewatch"
+
+          OLD_UID=$($K get pod db-0 -o jsonpath='{.metadata.uid}')
+          $K delete pod db-0 --wait=true
+          for i in $(seq 1 60); do
+            NEW_UID=$($K get pod db-0 -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+            READY=$($K get pod db-0 -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null || true)
+            if [ -n "$NEW_UID" ] && [ "$NEW_UID" != "$OLD_UID" ] && [ "$READY" = "true" ]; then break; fi
+            if [ "$i" = "60" ]; then echo "The database pod did not come back"; exit 1; fi
+            sleep 2
+          done
+
+          $K port-forward svc/web 8080:8080 > /tmp/port-forward.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+
+          CREDS='{"email":"k8s@example.com","password":"supersecret"}'
+          for i in $(seq 1 30); do
+            if curl -fsS -X POST http://localhost:8080/api/auth/login \
+              -H 'Content-Type: application/json' -d "$CREDS" > /dev/null; then
+              echo "The account still exists after the database pod was recreated"
+              break
+            fi
+            if [ "$i" = "30" ]; then echo "Login failed after the database restart"; exit 1; fi
+            sleep 2
+          done
+
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          K="kubectl --context kind-pulsewatch -n pulsewatch"
+          $K get pods -o wide || true
+          $K describe pods || true
+          $K get events --sort-by=.lastTimestamp || true
+          for app in api web db; do
+            echo "===== logs: $app"
+            $K logs -l app.kubernetes.io/name=$app --all-containers --tail=200 || true
+          done
+
   frontend:
     name: Frontend tests
     runs-on: ubuntu-latest
