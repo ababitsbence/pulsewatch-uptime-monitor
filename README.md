@@ -23,6 +23,7 @@ PulseWatch lets a user register HTTP and TCP endpoints, checks them on a schedul
 - [x] Image publishing (GHCR) and vulnerability scan
 - [x] Kubernetes manifests (Kustomize) and a one-command local `kind` setup
 - [x] Kubernetes smoke test on `kind` in CI
+- [x] Test coverage reports (JaCoCo, Vitest) in CI, with a minimum for the frontend
 
 ## Screenshots
 
@@ -105,6 +106,20 @@ cd frontend
 npm install
 npm test
 ```
+
+### Coverage
+
+```
+# Backend: report in backend/target/site/jacoco/index.html
+cd backend
+./mvnw verify        # Windows PowerShell: .\mvnw.cmd verify
+
+# Frontend: report in frontend/coverage/index.html
+cd frontend
+npm run test:coverage
+```
+
+In CI, every run shows a coverage table in the job summary and uploads the full HTML reports as the artifacts `backend-coverage` and `frontend-coverage` (kept for 14 days). The frontend tests fail if coverage drops below 90% statements, 80% branches, 90% functions or 90% lines.
 
 ## Frontend Development
 
@@ -365,6 +380,7 @@ pulsewatch-uptime-monitor/
 - [x] CI: image publishing (GHCR) and vulnerability scan
 - [x] Kubernetes manifests (Kustomize) and local kind setup
 - [x] Kubernetes smoke test on kind in CI
+- [x] Coverage reports in CI (JaCoCo, Vitest)
 
 Further ideas are tracked as GitHub Issues.
 
