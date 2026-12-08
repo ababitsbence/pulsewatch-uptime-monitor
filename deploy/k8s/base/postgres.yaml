@@ -43,7 +43,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          # Keep the version in sync with compose.yaml (Dependabot does not update Kubernetes manifests)
+          image: postgres:19-alpine
           ports:
             - name: postgres
               containerPort: 5432
@@ -57,12 +58,11 @@ spec:
                 secretKeyRef:
                   name: pulsewatch-secrets
                   key: postgres-password
-            # A subdirectory, because a fresh volume can contain a lost+found directory
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
           volumeMounts:
+            # Since PostgreSQL 18 the data lives in a versioned subdirectory (/var/lib/postgresql/<version>/docker),
+            # so the volume is mounted one level higher than before
             - name: data
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
           readinessProbe:
             exec:
               command:
