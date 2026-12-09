@@ -329,7 +329,7 @@ kind delete cluster --name pulsewatch
   kubectl apply -k deploy/k8s/base
   ```
   The base uses the published images (`ghcr.io/ababitsbence/pulsewatch-api` and `pulsewatch-web`, tag `latest`). An overlay can pin a tag with Kustomize's `images:` field.
-- **The API runs a single replica**, updated with the `Recreate` strategy, because the scheduler keeps its state in memory and a second replica would run every check twice (see issue #20).
+- **The API runs a single replica**, updated with the `Recreate` strategy, because the scheduler keeps its state in memory and a second replica would run every check twice.
 - **The API waits for the database** in an init container. Without it, the API exits at startup when it cannot connect and Kubernetes has to restart it.
 - **Hardening:** every container runs as a non-root user with all capabilities dropped and no privilege escalation. The API and web containers also have a read-only root filesystem, with a temporary directory mounted on `/tmp`. All containers have resource requests and limits.
 - **Tested in CI:** the job **Kubernetes smoke test** runs `deploy/k8s/kind-up.sh` on a fresh kind cluster, then registers a user, logs in and creates a monitor through the web Service, waits for the first stored check result, checks that no container has restarted, and finally deletes the database pod to verify that the account survives (persistent volume).

@@ -22,7 +22,7 @@ metadata:
     app.kubernetes.io/component: backend
 spec:
   # Keep this at 1: the scheduler keeps its "check running" state in memory, so a second
-  # replica would run every check twice. Multiple replicas are tracked in issue #20.
+  # replica would run every check twice.
   replicas: 1
   strategy:
     # Recreate, so that two API pods never run checks at the same time during an update

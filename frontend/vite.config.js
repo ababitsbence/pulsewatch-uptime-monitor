@@ -18,7 +18,7 @@ export default defineConfig({
       exclude: ['src/main.jsx', 'src/test/**', 'src/**/*.test.{js,jsx}'],
       reporter: ['text-summary', 'html', 'json-summary'],
       reportsDirectory: './coverage',
-      // The build fails if coverage drops below these values (current: about 97 / 88 / 95 / 99)
+      // The build fails if coverage drops below these values
       thresholds: {
         statements: 90,
         branches: 80,
