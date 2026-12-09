@@ -7,8 +7,7 @@ COPY . .
 RUN npm run build
 
 # ---- runtime stage ----
-# The unprivileged nginx image is published as nginx/nginx-unprivileged. The older
-# nginxinc/nginx-unprivileged name was still on nginx 1.30.6, which has known vulnerabilities.
+# The unprivileged nginx image is published as nginx/nginx-unprivileged.
 FROM nginx/nginx-unprivileged:1.31.9-alpine
 # apk upgrade pulls in OS security fixes that are newer than the base image.
 # The base image runs as the unprivileged user 101, so switch to root only for this step.
