@@ -1,0 +1,20 @@
+#!/bin/bash
+# Runs once at first boot (cloud-init). Output: /var/log/cloud-init-output.log
+set -euxo pipefail
+
+# Install k3s, a single-node Kubernetes. The install script comes from the k3s repository at the
+# same tag as the version it installs, and it verifies the checksum of the binary it downloads.
+curl -sfL "https://raw.githubusercontent.com/k3s-io/k3s/${k3s_version}/install.sh" -o /tmp/k3s-install.sh
+INSTALL_K3S_VERSION="${k3s_version}" K3S_KUBECONFIG_MODE="644" sh /tmp/k3s-install.sh
+
+# Wait until the node is ready (at most 5 minutes)
+for i in $(seq 1 60); do
+  if /usr/local/bin/k3s kubectl get nodes | grep -q " Ready"; then
+    echo "k3s is ready"
+    exit 0
+  fi
+  sleep 5
+done
+
+echo "k3s did not become ready in time" >&2
+exit 1
