@@ -1,5 +1,6 @@
 # ---- build stage ----
-FROM eclipse-temurin:25-jdk AS build
+# Pinned to the Ubuntu 24.04 (noble) variant; the default tag follows the newest Ubuntu release
+FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
@@ -8,7 +9,7 @@ COPY src/ src/
 RUN ./mvnw -q package -DskipTests
 
 # ---- runtime stage ----
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre-noble
 # apt-get upgrade pulls in OS security fixes that are newer than the base image
 RUN apt-get update \
     && apt-get upgrade -y \
