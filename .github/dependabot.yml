@@ -27,3 +27,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  - package-ecosystem: terraform
+    directories:
+      - /deploy/terraform/aws
+      - /deploy/terraform/bootstrap
+    schedule:
+      interval: weekly
