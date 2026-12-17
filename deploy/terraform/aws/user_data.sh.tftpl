@@ -7,14 +7,38 @@ set -euxo pipefail
 curl -sfL "https://raw.githubusercontent.com/k3s-io/k3s/${k3s_version}/install.sh" -o /tmp/k3s-install.sh
 INSTALL_K3S_VERSION="${k3s_version}" K3S_KUBECONFIG_MODE="644" sh /tmp/k3s-install.sh
 
+K="/usr/local/bin/k3s kubectl"
+
 # Wait until the node is ready (at most 5 minutes)
 for i in $(seq 1 60); do
-  if /usr/local/bin/k3s kubectl get nodes | grep -q " Ready"; then
+  NODES=$($K get nodes || true)
+  if grep -q " Ready" <<< "$NODES"; then
     echo "k3s is ready"
-    exit 0
+    break
+  fi
+  if [ "$i" = "60" ]; then
+    echo "k3s did not become ready in time" >&2
+    exit 1
   fi
   sleep 5
 done
 
-echo "k3s did not become ready in time" >&2
-exit 1
+# Download the Kubernetes manifests of the app (a branch, tag or commit of the repository)
+mkdir -p /opt/pulsewatch
+curl -sfL "https://github.com/${app_repo}/archive/${deploy_ref}.tar.gz" | tar xz -C /opt/pulsewatch --strip-components=1
+
+# The Secret is created here, with random values, so that it is never stored in git
+$K apply -f /opt/pulsewatch/deploy/k8s/base/namespace.yaml
+if [ -z "$($K -n pulsewatch get secret pulsewatch-secrets --ignore-not-found -o name)" ]; then
+  $K -n pulsewatch create secret generic pulsewatch-secrets \
+    --from-literal=postgres-password="$(openssl rand -hex 16)" \
+    --from-literal=jwt-secret="$(openssl rand -base64 48 | tr -d '\n')"
+fi
+
+$K apply -k /opt/pulsewatch/deploy/k8s/overlays/aws
+
+# Wait for the workloads (the images are pulled from the GitHub Container Registry)
+$K -n pulsewatch rollout status statefulset/db --timeout=300s
+$K -n pulsewatch rollout status deployment/api --timeout=420s
+$K -n pulsewatch rollout status deployment/web --timeout=300s
+echo "PulseWatch is deployed"

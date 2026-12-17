@@ -13,6 +13,8 @@ resource "aws_instance" "k3s" {
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
     k3s_version = var.k3s_version
+    app_repo    = var.app_repo
+    deploy_ref  = var.deploy_ref
   })
   # A changed start-up script replaces the instance, so it always matches the code
   user_data_replace_on_change = true

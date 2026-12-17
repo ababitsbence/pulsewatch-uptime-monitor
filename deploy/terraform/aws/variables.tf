@@ -59,3 +59,25 @@ variable "k3s_version" {
   type        = string
   default     = "v1.37.2+k3s1"
 }
+
+variable "app_repo" {
+  description = "GitHub repository (owner/name) that holds the Kubernetes manifests"
+  type        = string
+  default     = "ababitsbence/pulsewatch-uptime-monitor"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.app_repo))
+    error_message = "Use the form owner/name."
+  }
+}
+
+variable "deploy_ref" {
+  description = "Branch, tag or commit of the repository to deploy. Use a commit id for a repeatable deployment. Changing it replaces the instance."
+  type        = string
+  default     = "main"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.deploy_ref))
+    error_message = "Use a branch name, tag or commit id."
+  }
+}
