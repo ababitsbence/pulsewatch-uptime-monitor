@@ -1,0 +1,43 @@
+name: Kubernetes manifests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubernetes-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Kubernetes manifests (${{ matrix.overlay }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        overlay: [base, overlays/kind, overlays/aws]
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installed from the official release with a pinned version and checksum, instead of a
+      # third-party action. To update: change the version and the checksum together
+      # (the checksums are published next to the release as CHECKSUMS).
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSLo kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform.tar.gz" | sha256sum --check
+          tar xzf kubeconform.tar.gz kubeconform
+          sudo install -m 0755 kubeconform /usr/local/bin/kubeconform
+
+      - name: Build the manifests and check them against the Kubernetes schemas
+        run: |
+          set -euo pipefail
+          kubectl kustomize deploy/k8s/${{ matrix.overlay }} > /tmp/rendered.yaml
+          kubeconform -strict -summary /tmp/rendered.yaml
